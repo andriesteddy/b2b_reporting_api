@@ -1,0 +1,31 @@
+{
+  "name": "Web Analytics",
+  "slug": "web-analytics",
+  "description": "Sessions and pageviews by country/device, sourced from a BigQuery view.",
+  "source_ref": "my-project.analytics.web_stats_view",
+  "source_type": "view",
+  "date_column": "event_date",
+  "date_column_type": "date",
+  "timezone": "Europe/Amsterdam",
+  "default_lookback_days": 30,
+  "max_date_span_days": 366,
+  "default_limit": 1000,
+  "max_limit": 10000,
+  "default_filters": [
+    { "column": "device_type", "operator": "eq", "value": "desktop" }
+  ],
+  "freshness_base_table": null,
+  "columns": [
+    { "column_name": "event_date", "role": "date", "data_type": "date" },
+    { "column_name": "country", "role": "dimension", "data_type": "string",
+      "display_name": "Country", "allowed_operators": ["eq", "neq", "in"] },
+    { "column_name": "device_type", "role": "dimension", "data_type": "string",
+      "allowed_operators": ["eq", "in"] },
+    { "column_name": "brand", "role": "filter", "data_type": "string",
+      "allowed_operators": ["eq", "in"] },
+    { "column_name": "sessions", "role": "metric", "data_type": "int64", "aggregation": "sum" },
+    { "column_name": "pageviews", "role": "metric", "data_type": "int64", "aggregation": "sum" },
+    { "column_name": "pages_per_session", "role": "metric", "is_calculated": true,
+      "calculation_expression": "pageviews / sessions" }
+  ]
+}
