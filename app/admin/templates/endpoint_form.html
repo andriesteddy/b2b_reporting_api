@@ -1,0 +1,125 @@
+{% extends "base.html" %}{% block title %}{{ "Edit " + endpoint.slug if endpoint else "New endpoint" }}{% endblock %}
+{% block body %}
+<h1>{{ "Edit " + endpoint.slug if endpoint else "New endpoint" }}</h1>
+<p class="muted">Everything here is validated on save the same way the CLI validates it:
+identifiers, operators, calculated-metric expressions and default filters all have to pass
+before anything is written, and the change is recorded in the audit log with a before/after diff.</p>
+
+<form method="post" action="{{ '/admin/endpoints/' + endpoint.slug if endpoint else '/admin/endpoints' }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+
+<div class="panel">
+  <h2 style="margin-top:0">Identity &amp; source</h2>
+  <div class="row">
+    <div><label>Name</label><input name="name" required value="{{ spec.name if spec else '' }}"></div>
+    <div><label>Slug (URL path)</label><input name="slug" required value="{{ spec.slug if spec else '' }}"></div>
+    <div><label>Source type</label><select name="source_type">
+      {% for t in ["view","table"] %}<option value="{{ t }}" {% if spec and spec.source_type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select></div>
+  </div>
+  <div class="row">
+    <div style="grid-column:1/-1"><label>Source (project.dataset.table_or_view)</label>
+      <input name="source_ref" required value="{{ spec.source_ref if spec else '' }}"></div>
+  </div>
+  <div><label>Description (shown to consumers)</label>
+    <textarea name="description" rows="2">{{ spec.description if spec and spec.description else '' }}</textarea></div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Dates &amp; limits</h2>
+  <div class="row">
+    <div><label>Date column</label><input name="date_column" value="{{ spec.date_column if spec and spec.date_column else '' }}"></div>
+    <div><label>Date column type</label><select name="date_column_type">
+      <option value=""></option>
+      {% for t in ["date","timestamp"] %}<option value="{{ t }}" {% if spec and spec.date_column_type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select></div>
+    <div><label>Timezone</label><input name="timezone" value="{{ spec.timezone if spec else 'Europe/Amsterdam' }}"></div>
+    <div><label>No date column</label><select name="no_date_column">
+      <option value="">no</option>
+      <option value="yes" {% if spec and spec.no_date_column %}selected{% endif %}>yes — accept a stricter bytes ceiling</option>
+    </select></div>
+  </div>
+  <div class="row">
+    <div><label>Default lookback (days)</label><input name="default_lookback_days" value="{{ spec.default_lookback_days if spec else 30 }}"></div>
+    <div><label>Max date span (days)</label><input name="max_date_span_days" value="{{ spec.max_date_span_days if spec else 366 }}"></div>
+    <div><label>Default limit</label><input name="default_limit" value="{{ spec.default_limit if spec else 1000 }}"></div>
+    <div><label>Max limit</label><input name="max_limit" value="{{ spec.max_limit if spec else 10000 }}"></div>
+  </div>
+  <div class="row">
+    <div><label>Bytes ceiling override (bytes, blank = platform default)</label>
+      <input name="bytes_ceiling_override" value="{{ spec.bytes_ceiling_override if spec and spec.bytes_ceiling_override else '' }}"></div>
+    <div><label>Freshness base table (optional, authoritative)</label>
+      <input name="freshness_base_table" value="{{ spec.freshness_base_table if spec and spec.freshness_base_table else '' }}"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Columns</h2>
+  <p class="muted">Roles: <code>dimension</code> (groupable), <code>metric</code> (aggregated),
+  <code>filter</code> (filter-only), <code>date</code> (exactly one, matching the date column).
+  Operators are comma-separated from: {{ operators|join(", ") }}.
+  Calculated metrics use the controlled expression language — e.g. <code>pageviews / sessions</code>,
+  which always compiles to <code>SAFE_DIVIDE</code>.</p>
+  <div class="scroll">
+  <table id="columns">
+    <thead><tr><th>Column</th><th>Role</th><th>Data type</th><th>Aggregation</th><th>Calculated</th>
+      <th>Expression</th><th>Operators</th><th>Display name</th><th></th></tr></thead>
+    <tbody>
+    {% for c in (spec.columns if spec else []) %}
+      <tr>
+        <td><input name="column_name" value="{{ c.column_name }}"></td>
+        <td><select name="column_role">{% for r in ["dimension","metric","filter","date"] %}
+          <option value="{{ r }}" {% if c.role == r %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></td>
+        <td><input name="column_data_type" value="{{ c.data_type or '' }}"></td>
+        <td><select name="column_aggregation"><option value=""></option>
+          {% for a in ["sum","avg","count","count_distinct","min","max"] %}
+          <option value="{{ a }}" {% if c.aggregation == a %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></td>
+        <td><select name="column_is_calculated"><option value="">no</option>
+          <option value="yes" {% if c.is_calculated %}selected{% endif %}>yes</option></select></td>
+        <td><input name="column_expression" value="{{ c.calculation_expression or '' }}"></td>
+        <td><input name="column_operators" value="{{ (c.allowed_operators or [])|join(',') }}"></td>
+        <td><input name="column_display_name" value="{{ c.display_name or '' }}">
+            <input type="hidden" name="column_description" value="{{ c.description or '' }}"></td>
+        <td><button type="button" onclick="this.closest('tr').remove()">×</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p><button type="button" onclick="addColumnRow()">Add column</button></p>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Default filters</h2>
+  <p class="muted">JSON list, e.g. <code>[{"column":"device_type","operator":"eq","value":"desktop"}]</code>.
+  A default is applied only when the caller does not filter that column, and applied defaults are
+  reported back in <code>meta.applied_default_filters</code>. One default per column.</p>
+  <textarea name="default_filters" rows="5">{{ spec.default_filters|pretty_json if spec else '' }}</textarea>
+</div>
+
+<p><button class="primary" type="submit">{{ "Save endpoint" if endpoint else "Create as draft" }}</button>
+   <a class="btn" href="{{ '/admin/endpoints/' + endpoint.slug if endpoint else '/admin/endpoints' }}">Cancel</a></p>
+</form>
+
+<template id="column-row-template">
+  <tr>
+    <td><input name="column_name"></td>
+    <td><select name="column_role"><option>dimension</option><option>metric</option><option>filter</option><option>date</option></select></td>
+    <td><input name="column_data_type"></td>
+    <td><select name="column_aggregation"><option value=""></option><option>sum</option><option>avg</option>
+      <option>count</option><option>count_distinct</option><option>min</option><option>max</option></select></td>
+    <td><select name="column_is_calculated"><option value="">no</option><option value="yes">yes</option></select></td>
+    <td><input name="column_expression"></td>
+    <td><input name="column_operators"></td>
+    <td><input name="column_display_name"><input type="hidden" name="column_description" value=""></td>
+    <td><button type="button" onclick="this.closest('tr').remove()">×</button></td>
+  </tr>
+</template>
+<script>
+function addColumnRow(){
+  const tpl = document.getElementById('column-row-template');
+  document.querySelector('#columns tbody').appendChild(tpl.content.cloneNode(true));
+}
+if(!document.querySelector('#columns tbody tr')) addColumnRow();
+</script>
+{% endblock %}

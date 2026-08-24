@@ -1,0 +1,99 @@
+{% extends "base.html" %}{% block title %}{{ doc.name }}{% endblock %}
+{% block body %}
+<h1>{{ doc.name }}
+  {% if doc.status != "published" %}<span class="badge {{ doc.status }}">{{ doc.status }}</span>{% endif %}
+  {% if doc.limits.sandbox %}<span class="badge sandbox">sandbox key</span>{% endif %}</h1>
+<p class="muted"><code>{{ doc.method }} {{ doc.path }}</code> · <code>{{ doc.auth }}</code></p>
+{% if doc.description %}<p>{{ doc.description }}</p>{% endif %}
+<p class="muted">Data through <strong>{{ doc.data_through or "unknown" }}</strong> ·
+  documented for key <code>{{ via_key.key_id }}</code> ·
+  <a href="/portal/try/{{ doc.slug }}">try a query</a></p>
+
+{% if doc.mandatory_filters %}
+<div class="panel">
+  <h3 style="margin-top:0">Always applied to your key</h3>
+  <p class="muted">These filters are added to every query from this key and cannot be
+  removed or overridden. They are why your results are narrower than the endpoint as a whole.</p>
+  <pre><code>{{ doc.mandatory_filters|pretty_json }}</code></pre>
+</div>
+{% endif %}
+
+<h2>Dimensions</h2>
+<p class="muted">Group by these. Every dimension you list appears in the response and in the GROUP BY.</p>
+<div class="panel scroll">
+<table>
+  <tr><th>Column</th><th>Type</th><th>Description</th><th>Filterable with</th></tr>
+  {% for c in doc.dimensions %}
+  <tr><td><code>{{ c.column }}</code>{% if c.display_name %}<br><span class="muted">{{ c.display_name }}</span>{% endif %}</td>
+      <td>{{ c.data_type or "–" }}</td><td>{{ c.description or "" }}</td>
+      <td class="muted">{{ c.filter_operators|join(", ") or "not filterable" }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}
+</table>
+</div>
+
+<h2>Metrics</h2>
+<p class="muted">At least one metric is required — dimension-only queries are rejected with
+<code>missing_metrics</code>.</p>
+<div class="panel scroll">
+<table>
+  <tr><th>Column</th><th>How it is computed</th><th>Description</th></tr>
+  {% for c in doc.metrics %}
+  <tr><td><code>{{ c.column }}</code>{% if c.display_name %}<br><span class="muted">{{ c.display_name }}</span>{% endif %}</td>
+      <td>{% if c.calculated %}<code>{{ c.expression }}</code>
+          <br><span class="muted">calculated; division is always null-safe</span>
+          {% else %}<code>{{ c.aggregation|upper }}</code>{% endif %}</td>
+      <td>{{ c.description or "" }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">None.</td></tr>{% endfor %}
+</table>
+</div>
+
+<h2>Filters</h2>
+<p class="muted">Only the operators listed here are accepted per column; anything else returns
+<code>invalid_operator</code>. <code>in</code> takes a non-empty list, <code>between</code> takes
+exactly two values, every other operator takes a scalar.</p>
+<div class="panel scroll">
+<table>
+  <tr><th>Column</th><th>Type</th><th>Operators</th><th>Also groupable</th></tr>
+  {% for c in doc.filters %}
+  <tr><td><code>{{ c.column }}</code></td><td>{{ c.data_type or "–" }}</td>
+      <td>{% for op in c.operators %}<code>{{ op }}</code> {% endfor %}</td>
+      <td>{{ "yes" if c.groupable else "filter only" }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No filterable columns.</td></tr>{% endfor %}
+</table>
+</div>
+{% if doc.default_filters %}
+<p class="muted">Defaults applied when you do not filter that column yourself — your own filter on
+a column replaces its default entirely, and whatever was applied comes back in
+<code>meta.applied_default_filters</code>:</p>
+<div class="panel"><pre><code>{{ doc.default_filters|pretty_json }}</code></pre></div>
+{% endif %}
+
+<h2>Dates and limits</h2>
+<div class="panel">
+<table>
+  <tr><th>Date range</th><td>{{ doc.dates.note }}
+    {% if doc.dates.required %}<br>Maximum span {{ doc.dates.max_span_days }} days
+    (<code>date_span_exceeded</code> beyond that).{% endif %}</td></tr>
+  <tr><th>Rows</th><td>Default {{ doc.limits.default_limit }}, maximum {{ doc.limits.max_limit }}.</td></tr>
+  <tr><th>Scan ceiling</th><td>{{ doc.limits.bytes_ceiling|bytes_human }} per request.
+    {{ doc.limits.note }}</td></tr>
+</table>
+</div>
+
+<h2>Example</h2>
+<div class="split">
+  <div><h3>Request</h3><pre><code>{{ doc.example_request|pretty_json }}</code></pre></div>
+  <div><h3>Response</h3><pre><code>{{ doc.example_response|pretty_json }}</code></pre></div>
+</div>
+
+<h3>curl</h3>
+<div class="panel"><pre><code>{{ doc.curl }}</code></pre></div>
+<h3>Python</h3>
+<div class="panel"><pre><code>{{ doc.python }}</code></pre></div>
+
+<h2>Errors</h2>
+<p class="muted">Every error has the shape
+<code>{"error":{"code","message","details"}}</code>, and <code>details.correlation_id</code>
+(also the <code>X-Correlation-Id</code> header) is what to quote when reporting a problem.
+Full list on the <a href="/portal/errors">error reference</a>.</p>
+{% endblock %}

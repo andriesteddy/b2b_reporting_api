@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Endpoints{% endblock %}
+{% block body %}
+<h1>Endpoints <a class="btn" href="/admin/endpoints/new" style="float:right">New endpoint</a></h1>
+<div class="panel scroll">
+<table>
+  <tr><th>Slug</th><th>Name</th><th>Source</th><th>Status</th><th>Date column</th><th>Pruning</th><th>Data as of</th><th>v</th></tr>
+  {% for e in endpoints %}
+  <tr>
+    <td><a href="/admin/endpoints/{{ e.slug }}">{{ e.slug }}</a></td>
+    <td>{{ e.name }}</td>
+    <td><code>{{ e.source_ref }}</code></td>
+    <td><span class="badge {{ e.status }}">{{ e.status }}</span></td>
+    <td>{% if e.no_date_column %}<span class="badge warn">none</span>{% else %}<code>{{ e.date_column }}</code>{% endif %}</td>
+    <td>{% if e.pruning_warning %}<span class="badge bad">warning</span>{% elif e.pruning_check_at %}ok{% else %}<span class="muted">not checked</span>{% endif %}</td>
+    <td class="muted">{{ e.freshness_as_of or "–" }}</td>
+    <td class="muted">{{ e.version }}</td>
+  </tr>
+  {% else %}<tr><td colspan="8" class="muted">No endpoints yet.</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}

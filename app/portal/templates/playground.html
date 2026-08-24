@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% block title %}Try {{ doc.slug }}{% endblock %}
+{% block body %}
+<h1>Try it — {{ doc.name }}</h1>
+<p class="muted"><code>{{ doc.method }} {{ doc.path }}</code> ·
+  <a href="/portal/docs/{{ doc.slug }}">back to the documentation</a></p>
+<p class="muted">This runs the real query pipeline as one of your own keys: your grants,
+mandatory filters, quotas and the scan ceiling all apply, the call is logged against your key,
+and errors come back exactly as the API would return them.</p>
+
+<form method="post" action="/portal/try/{{ doc.slug }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="panel">
+    <div class="row">
+      <div><label>Run as key</label>
+        <select name="key_id">
+          {% for k in keys %}
+          <option value="{{ k.key_id }}" {% if selected_key == k.key_id %}selected{% endif %}>
+            {{ k.key_id }}{% if k.label %} — {{ k.label }}{% endif %}{% if k.is_sandbox %} (sandbox){% endif %}
+          </option>
+          {% else %}<option value="">no active keys</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <label>Request body</label>
+    <textarea name="body" rows="16">{{ body }}</textarea>
+    <p><button class="primary" type="submit">Run query</button>
+      {% if doc.limits.sandbox %}<span class="muted">{{ doc.limits.note }}</span>{% endif %}</p>
+  </div>
+</form>
+
+{% if failure %}
+<h2>Error response</h2>
+<div class="panel" style="border-color:var(--bad)">
+  <p><code>{{ failure.code }}</code> — {{ failure.message }}</p>
+  {% if failure.details %}<pre><code>{{ failure.details|pretty_json }}</code></pre>{% endif %}
+</div>
+{% endif %}
+
+{% if result %}
+<h2>Response</h2>
+<div class="panel">
+  <p class="muted">{{ result.meta.row_count }} row(s) ·
+    {{ result.meta.bytes_scanned|bytes_human }} scanned ·
+    data through {{ result.meta.data_through or "unknown" }} ·
+    ran as <code>{{ result.ran_as }}</code></p>
+  {% if result.meta.applied_default_filters %}
+  <p class="muted">Default filters applied because you did not filter those columns:
+    <code>{{ result.meta.applied_default_filters|pretty_json }}</code></p>
+  {% endif %}
+  {% if result.rows %}
+  <div class="scroll">
+  <table>
+    <tr>{% for column in result.rows[0].keys() %}<th>{{ column }}</th>{% endfor %}</tr>
+    {% for row in result.rows %}
+    <tr>{% for value in row.values() %}<td>{{ value }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% else %}<p class="muted">No rows matched.</p>{% endif %}
+  <h3>Raw JSON</h3>
+  <pre><code>{{ result|pretty_json }}</code></pre>
+</div>
+{% endif %}
+{% endblock %}

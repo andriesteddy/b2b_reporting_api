@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}Usage{% endblock %}
+{% block body %}
+<h1>Usage</h1>
+<form method="get" action="/admin/usage" class="panel">
+  <div class="row">
+    <div><label>Window (days)</label><input name="days" value="{{ days }}"></div>
+    <div><label>Errors only</label><select name="errors_only">
+      <option value="false">no</option><option value="true" {% if errors_only %}selected{% endif %}>yes</option></select></div>
+    <div style="align-self:end"><button class="primary" type="submit">Apply</button></div>
+  </div>
+</form>
+<div class="grid">
+  <div class="stat"><div class="k">Calls</div><div class="n">{{ "{:,}".format(summary.calls) }}</div></div>
+  <div class="stat"><div class="k">Errors</div><div class="n">{{ summary.errors }}</div>
+    <div class="muted">{{ "%.1f"|format(summary.error_rate * 100) }}%</div></div>
+  <div class="stat"><div class="k">Bytes scanned</div><div class="n">{{ summary.bytes_scanned|bytes_human }}</div></div>
+  <div class="stat"><div class="k">Avg latency</div><div class="n">{{ summary.avg_latency_ms or "–" }} ms</div></div>
+</div>
+<h2>Recent calls</h2>
+<div class="panel scroll">
+<table>
+  <tr><th>When</th><th>Endpoint</th><th>Key</th><th>Status</th><th>Latency</th><th>Estimated</th><th>Scanned</th><th>Rows</th><th>Error</th><th>Correlation id</th></tr>
+  {% for u in entries %}
+  <tr><td class="muted">{{ u.requested_at }}</td><td>{{ u.endpoint or "–" }}</td>
+      <td><code>{{ u.key_id or "–" }}</code></td><td>{{ u.status_code }}</td><td>{{ u.latency_ms or "–" }} ms</td>
+      <td>{{ u.bytes_estimated|bytes_human }}</td><td>{{ u.bytes_scanned|bytes_human }}</td>
+      <td>{{ u.row_count_returned if u.row_count_returned is not none else "–" }}</td>
+      <td>{% if u.error_code %}<code>{{ u.error_code }}</code>{% endif %}</td>
+      <td class="muted"><code>{{ u.correlation_id or "–" }}</code></td></tr>
+  {% else %}<tr><td colspan="10" class="muted">No calls recorded.</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}

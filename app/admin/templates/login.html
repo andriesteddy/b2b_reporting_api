@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}
+{% block body %}
+<h1>Admin sign-in</h1>
+{% if proxy_login %}
+<div class="panel">
+  <p>This deployment authenticates through the identity proxy
+  (<code>{{ provider }}</code> provider). No verified identity header reached the
+  application, which means the request did not come through the proxy.</p>
+  <p class="muted">Reach the portal via the load balancer, or set
+  <code>APP_ADMIN_AUTH_PROVIDER</code> appropriately.</p>
+</div>
+{% else %}
+<div class="panel" style="max-width:420px">
+  <p class="muted">Development sign-in. The production single-sign-on provider is
+  not chosen yet (brief §11.1), so this form stands in for it and only works
+  when <code>APP_ENVIRONMENT=dev</code>.</p>
+  <form method="post" action="/admin/login">
+    <label for="email">Admin email</label>
+    <input id="email" name="email" type="email" required autofocus>
+    <p><button class="primary" type="submit">Sign in</button></p>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

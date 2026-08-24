@@ -52,6 +52,17 @@ class Settings(BaseSettings):
     bigquery_timeout_seconds: float = 60.0
     max_response_bytes: int = 20 * 1024 * 1024  # soft serialized-size cap (Section 6)
 
+    # --- Admin portal (Section 11.1 / 11.2 still open) ---
+    # Identity provider: dev | header | oidc. 'header' trusts a proxy-verified
+    # email header (Cloud Run behind IAP); 'oidc' lands when the IdP is chosen.
+    admin_auth_provider: str = "dev"
+    admin_auth_header: str = "x-goog-authenticated-user-email"
+    admin_session_secret: str = ""  # required outside dev
+    admin_session_ttl_seconds: int = 12 * 3600
+    # Shared bearer token for the scheduled-job endpoints (Cloud Scheduler with
+    # an OIDC token is the production shape; this is the fallback/dev path).
+    scheduler_token: str = ""
+
     # --- usage_logs retention (Section 2.7) ---
     usage_logs_retention_days: int = 396  # ~13 months
 

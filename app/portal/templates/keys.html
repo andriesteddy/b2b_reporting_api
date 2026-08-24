@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% block title %}My keys{% endblock %}
+{% block body %}
+<h1>My API keys</h1>
+<p class="muted">Keys authenticate calls to <code>/api/v1/query/…</code>. Creating one does not
+grant access to anything — a platform admin decides which endpoints each key may reach.</p>
+
+<div class="panel">
+  <h3 style="margin-top:0">Create a key</h3>
+  <form method="post" action="/portal/keys">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row">
+      <div><label>Label</label><input name="label" placeholder="e.g. weekly newsroom report"></div>
+      <div><label>Expires in (days, optional)</label><input name="expires_days"></div>
+      <div><label>Sandbox key</label><select name="is_sandbox">
+        <option value="">no — normal key</option>
+        <option value="yes">yes — capped rows and scan size, for exploring</option>
+      </select></div>
+    </div>
+    <button class="primary" type="submit">Create key</button>
+    <span class="muted">Up to {{ max_keys }} active keys. The secret is shown once.</span>
+  </form>
+</div>
+
+<div class="panel scroll">
+<table>
+  <tr><th>Key id</th><th>Label</th><th>State</th><th>Endpoints</th><th>Calls today</th>
+      <th>Scanned today</th><th>Daily quota</th><th>Expires</th><th></th></tr>
+  {% for row in rows %}
+  <tr>
+    <td><code>{{ row.key.key_id }}</code></td>
+    <td>{{ row.key.label or "–" }}{% if row.key.is_sandbox %} <span class="badge sandbox">sandbox</span>{% endif %}</td>
+    <td>{% if row.key.revoked_at %}<span class="badge bad">revoked</span>{% else %}<span class="badge ok">active</span>{% endif %}</td>
+    <td>{% for slug in row.endpoints %}<a href="/portal/docs/{{ slug }}">{{ slug }}</a> {% else %}<span class="muted">none granted</span>{% endfor %}</td>
+    <td>{{ row.today.calls if row.today else 0 }}{% if row.quota %} <span class="muted">/ {{ "{:,}".format(row.quota.max_calls_per_day) }}</span>{% endif %}</td>
+    <td>{{ (row.today.bytes_scanned if row.today else 0)|bytes_human }}{% if row.quota %} <span class="muted">/ {{ row.quota.max_bytes_scanned_per_day|bytes_human }}</span>{% endif %}</td>
+    <td class="muted">resets at UTC midnight</td>
+    <td class="muted">{{ row.key.expires_at or "never" }}</td>
+    <td>{% if not row.key.revoked_at %}
+      <form method="post" action="/portal/keys/{{ row.key.key_id }}/revoke">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger" type="submit">Revoke</button>
+      </form>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="9" class="muted">You have no keys yet.</td></tr>{% endfor %}
+</table>
+</div>
+
+{% if usage %}
+<h2>Recent calls</h2>
+<div class="panel scroll">
+<table>
+  <tr><th>When</th><th>Endpoint</th><th>Key</th><th>Status</th><th>Latency</th><th>Rows</th>
+      <th>Scanned</th><th>Error</th><th>Correlation id</th></tr>
+  {% for u in usage %}
+  <tr><td class="muted">{{ u.requested_at }}</td><td>{{ u.endpoint or "–" }}</td>
+      <td><code>{{ u.key_id }}</code></td><td>{{ u.status_code }}</td>
+      <td>{{ u.latency_ms or "–" }} ms</td>
+      <td>{{ u.row_count_returned if u.row_count_returned is not none else "–" }}</td>
+      <td>{{ u.bytes_scanned|bytes_human }}</td>
+      <td>{% if u.error_code %}<code>{{ u.error_code }}</code>{% endif %}</td>
+      <td class="muted"><code>{{ u.correlation_id or "–" }}</code></td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endif %}
+{% endblock %}

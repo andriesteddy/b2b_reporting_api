@@ -12,6 +12,8 @@ dependencies = [
     "pydantic-settings>=2.2",
     "google-cloud-bigquery>=3.19",
     "cloud-sql-python-connector[pg8000]>=1.9",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]
@@ -28,4 +30,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["app", "app.auth", "app.query"]
+packages = ["app", "app.admin", "app.auth", "app.portal", "app.query"]
+
+[tool.setuptools.package-data]
+"app.admin" = ["templates/*.html"]
+"app.portal" = ["templates/*.html"]

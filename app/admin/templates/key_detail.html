@@ -1,0 +1,77 @@
+{% extends "base.html" %}{% block title %}Key {{ key.key_id }}{% endblock %}
+{% block body %}
+<h1>Key <code>{{ key.key_id }}</code>
+  {% if key.revoked_at %}<span class="badge bad">revoked</span>{% else %}<span class="badge published">active</span>{% endif %}</h1>
+<p class="muted">{{ key.user.email if key.user else "–" }} · {{ key.label or "no label" }} ·
+  created {{ key.created_at }} · expires {{ key.expires_at or "never" }} · last used {{ key.last_used_at or "never" }}</p>
+
+{% if not key.revoked_at %}
+<div class="panel">
+  <form method="post" action="/admin/keys/{{ key.key_id }}/revoke" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger" type="submit">Revoke this key</button>
+  </form>
+  <span class="muted">Revocation takes effect on the next request; the secret cannot be recovered.</span>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2 style="margin-top:0">Quota</h2>
+  <p class="muted">Today: {{ today.calls if today else 0 }} calls,
+    {{ (today.bytes_scanned if today else 0)|bytes_human }} scanned. Windows reset at UTC midnight.</p>
+  <form method="post" action="/admin/keys/{{ key.key_id }}/quota">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row">
+      <div><label>Max calls per day</label><input name="max_calls_per_day" value="{{ quota.max_calls_per_day if quota else '' }}"></div>
+      <div><label>Max bytes scanned per day</label><input name="max_bytes_scanned_per_day" value="{{ quota.max_bytes_scanned_per_day if quota else '' }}"></div>
+    </div>
+    <button class="primary" type="submit">Save quota</button>
+  </form>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Endpoint grants</h2>
+  <div class="scroll">
+  <table>
+    <tr><th>Endpoint</th><th>Mandatory filters</th><th>Bytes ceiling</th><th></th></tr>
+    {% for grant, endpoint in grants %}
+    <tr>
+      <td><a href="/admin/endpoints/{{ endpoint.slug }}">{{ endpoint.slug }}</a>
+          <span class="badge {{ endpoint.status }}">{{ endpoint.status }}</span></td>
+      <td>{% if grant.mandatory_filters %}<pre>{{ grant.mandatory_filters|pretty_json }}</pre>{% else %}<span class="muted">none</span>{% endif %}</td>
+      <td>{{ grant.bytes_ceiling_override|bytes_human if grant.bytes_ceiling_override else "–" }}</td>
+      <td><form method="post" action="/admin/keys/{{ key.key_id }}/grants/{{ endpoint.slug }}/revoke">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger" type="submit">Revoke</button></form></td>
+    </tr>
+    {% else %}<tr><td colspan="4" class="muted">This key cannot reach any endpoint yet.</td></tr>{% endfor %}
+  </table>
+  </div>
+  <h2>Grant an endpoint</h2>
+  <form method="post" action="/admin/keys/{{ key.key_id }}/grants">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row">
+      <div><label>Endpoint</label><select name="endpoint_slug" required>
+        {% for e in endpoints %}<option value="{{ e.slug }}">{{ e.slug }}</option>{% endfor %}</select></div>
+      <div><label>Bytes ceiling override (optional)</label><input name="bytes_ceiling_override"></div>
+    </div>
+    <label>Mandatory filters (JSON list — always ANDed onto every query from this key, never dropped)</label>
+    <textarea name="mandatory_filters" rows="4" placeholder='[{"column":"brand","operator":"eq","value":"nrc"}]'></textarea>
+    <p><button class="primary" type="submit">Save grant</button>
+      <span class="muted">Re-granting an existing endpoint replaces its filters and override.</span></p>
+  </form>
+</div>
+
+<h2>Recent calls</h2>
+<div class="panel scroll">
+<table>
+  <tr><th>When</th><th>Endpoint</th><th>Status</th><th>Latency</th><th>Scanned</th><th>Rows</th><th>Error</th><th>Correlation id</th></tr>
+  {% for u in usage %}
+  <tr><td class="muted">{{ u.requested_at }}</td><td>{{ u.endpoint or "–" }}</td><td>{{ u.status_code }}</td>
+      <td>{{ u.latency_ms or "–" }} ms</td><td>{{ u.bytes_scanned|bytes_human }}</td>
+      <td>{{ u.row_count_returned if u.row_count_returned is not none else "–" }}</td>
+      <td>{% if u.error_code %}<code>{{ u.error_code }}</code>{% endif %}</td>
+      <td class="muted"><code>{{ u.correlation_id or "–" }}</code></td></tr>
+  {% else %}<tr><td colspan="8" class="muted">No calls recorded.</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}

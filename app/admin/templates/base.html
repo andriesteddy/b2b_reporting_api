@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Admin{% endblock %} · Analytics API</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#15181d;--muted:#5d6672;--line:#dfe3e8;--accent:#1d4ed8;--ok:#0f7b3d;--warn:#9a5b00;--bad:#b4231f}
+@media (prefers-color-scheme:dark){:root{--bg:#12151a;--panel:#1a1f26;--ink:#e8ebef;--muted:#98a2b1;--line:#2b323c;--accent:#7aa2ff;--ok:#4ec27e;--warn:#e0a341;--bad:#f0736e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+header.top{display:flex;align-items:center;gap:1rem;padding:.75rem 1.25rem;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header.top .brand{font-weight:650}
+header.top nav{display:flex;gap:.9rem;flex-wrap:wrap}
+header.top .spacer{margin-left:auto}
+.env{font-size:11px;text-transform:uppercase;letter-spacing:.06em;border:1px solid var(--line);border-radius:999px;padding:.1rem .5rem;color:var(--muted)}
+main{max-width:1200px;margin:0 auto;padding:1.5rem 1.25rem 4rem}
+h1{font-size:1.35rem;margin:0 0 1rem}
+h2{font-size:1.05rem;margin:1.75rem 0 .6rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
+.grid{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.85rem}
+.stat .n{font-size:1.5rem;font-weight:650}
+.stat .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+table{width:100%;border-collapse:collapse;font-size:13px}
+.scroll{overflow-x:auto}
+th,td{text-align:left;padding:.45rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.6rem;overflow-x:auto;margin:0}
+.badge{display:inline-block;border-radius:999px;padding:.05rem .55rem;font-size:11.5px;border:1px solid var(--line);color:var(--muted)}
+.badge.published{color:var(--ok);border-color:var(--ok)}
+.badge.degraded,.badge.bad{color:var(--bad);border-color:var(--bad)}
+.badge.draft{color:var(--warn);border-color:var(--warn)}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:.15rem}
+input,select,textarea{width:100%;padding:.4rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.row{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:.7rem}
+button,.btn{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:.4rem .75rem;font:inherit;text-decoration:none;display:inline-block}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--bad);border-color:var(--bad)}
+.inline{display:inline}
+.msg{border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem;border:1px solid}
+.msg.ok{border-color:var(--ok);color:var(--ok)}
+.msg.err{border-color:var(--bad);color:var(--bad)}
+.muted{color:var(--muted)}
+.keyreveal{border:1px solid var(--ok);border-radius:8px;padding:.8rem;margin-bottom:1rem}
+</style>
+</head>
+<body>
+{% if principal %}
+<header class="top">
+  <span class="brand">Analytics API — Admin</span>
+  <nav>
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/endpoints">Endpoints</a>
+    <a href="/admin/keys">API keys</a>
+    <a href="/admin/users">Users</a>
+    <a href="/admin/usage">Usage</a>
+    <a href="/admin/audit">Audit</a>
+  </nav>
+  <span class="spacer"></span>
+  <span class="env">{{ environment }}</span>
+  <span class="muted">{{ principal.email }}</span>
+  <form method="post" action="/admin/logout" class="inline"><button>Sign out</button></form>
+</header>
+{% endif %}
+<main>
+{% if flash and flash.startswith('new_key:') %}
+  <div class="keyreveal">
+    <strong>API key created.</strong> Copy it now — only its SHA-256 hash is stored, so it can never be shown again.
+    <pre>{{ flash[8:] }}</pre>
+  </div>
+{% elif flash %}<div class="msg ok">{{ flash }}</div>{% endif %}
+{% if error %}<div class="msg err">{{ error }}</div>{% endif %}
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

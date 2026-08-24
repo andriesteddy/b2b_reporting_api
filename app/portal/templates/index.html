@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block title %}Your endpoints{% endblock %}
+{% block body %}
+<h1>Your endpoints</h1>
+<p class="muted">Everything your API keys can reach. Documentation is generated from each
+endpoint's configuration, so it cannot drift from what the API actually accepts.</p>
+
+{% if entries %}
+<div class="cards">
+  {% for entry in entries %}
+  <div class="card">
+    <h3><a href="/portal/docs/{{ entry.endpoint.slug }}">{{ entry.endpoint.name }}</a>
+      {% if entry.endpoint.status != "published" %}<span class="badge {{ entry.endpoint.status }}">{{ entry.endpoint.status }}</span>{% endif %}
+      {% if entry.sandbox_only %}<span class="badge sandbox">sandbox only</span>{% endif %}</h3>
+    <p class="muted"><code>POST /api/v1/query/{{ entry.endpoint.slug }}</code></p>
+    {% if entry.endpoint.description %}<p>{{ entry.endpoint.description }}</p>{% endif %}
+    <p class="muted">Data through {{ entry.endpoint.freshness_as_of or "unknown" }} ·
+      via {{ entry.api_keys|length }} key{{ "s" if entry.api_keys|length != 1 }}</p>
+    <p><a class="btn" href="/portal/docs/{{ entry.endpoint.slug }}">Documentation</a>
+       <a class="btn" href="/portal/try/{{ entry.endpoint.slug }}">Try it</a></p>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="panel">
+  <p><strong>None of your keys has been granted an endpoint yet.</strong></p>
+  <p class="muted">
+    {% if keys %}You hold {{ keys|length }} active key{{ "s" if keys|length != 1 }}.
+    Ask a platform admin to grant access to the endpoints you need.
+    {% else %}Start by <a href="/portal/keys">creating a key</a>, then ask a platform admin
+    to grant it access.{% endif %}
+  </p>
+</div>
+{% endif %}
+
+{% if usage %}
+<h2>Your recent calls</h2>
+<div class="panel scroll">
+<table>
+  <tr><th>When</th><th>Endpoint</th><th>Key</th><th>Status</th><th>Rows</th><th>Scanned</th><th>Error</th></tr>
+  {% for u in usage %}
+  <tr><td class="muted">{{ u.requested_at }}</td><td>{{ u.endpoint or "–" }}</td>
+      <td><code>{{ u.key_id }}</code></td><td>{{ u.status_code }}</td>
+      <td>{{ u.row_count_returned if u.row_count_returned is not none else "–" }}</td>
+      <td>{{ u.bytes_scanned|bytes_human }}</td>
+      <td>{% if u.error_code %}<code>{{ u.error_code }}</code>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endif %}
+{% endblock %}
