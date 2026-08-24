@@ -6,9 +6,9 @@ metrics, the date column, and filterable columns; consumers then call a generic
 query API with an API key and get grouped/aggregated results — no
 endpoint-specific code.
 
-**Status: Phases 1–4 of the project brief are implemented** (foundations,
-faceless API query pipeline, auth/keys/quotas, admin portal). The user portal +
-generated docs (Phase 5) and hardening (Phase 6) are not built yet.
+**Status: Phases 1–5 of the project brief are implemented** (foundations,
+faceless API query pipeline, auth/keys/quotas, admin portal, user portal with
+generated docs and a try-it playground). Hardening (Phase 6) is not built yet.
 
 ## Layout
 
@@ -24,7 +24,10 @@ generated docs (Phase 5) and hardening (Phase 6) are not built yet.
 | `app/quotas.py` | Daily quotas + per-minute burst limit via Postgres upserts (§6a, no Redis) |
 | `app/endpoints_admin.py` | Endpoint config CRUD with save-time validation + audit diffs (§2.5) |
 | `app/source_checks.py` | Pruning check (§3.3), freshness probe (§3.4), schema drift (§3.5) |
-| `app/admin/` | Admin portal (§ Phase 4): JSON API, server-rendered UI, pluggable operator auth, scheduled jobs |
+| `app/admin/` | Admin portal (Phase 4): JSON API, server-rendered UI, scheduled jobs |
+| `app/portal/` | User portal (Phase 5): endpoint catalogue, generated docs, self-service keys, try-it playground |
+| `app/webauth.py` | Browser auth shared by both portals: pluggable identity provider, signed sessions, CSRF |
+| `app/templating.py` | Jinja setup, filters and flash/redirect helpers shared by both portals |
 | `app/auth/` | Key format `mh_live_<key id><secret>`, SHA-256 storage, grants (§2.3) |
 | `app/deps.py` | Shared dependencies (the process-wide BigQuery client) |
 | `app/cli.py` | Bootstrap/ops: `create-admin`, `create-key`, `grant`, `create-endpoint`, `publish`, `pruning-check` |
@@ -40,7 +43,7 @@ python -m app.cli create-endpoint --file examples/endpoint.example.json
 python -m app.cli publish web-analytics       # runs the pruning check against BigQuery
 python -m app.cli create-key you@mediahuis.be --label my-key   # full key printed ONCE
 python -m app.cli grant <key_id> web-analytics
-uvicorn app.main:app --reload    # portal at http://localhost:8000/admin
+uvicorn app.main:app --reload    # /admin for operators, /portal for consumers
 ```
 
 ```bash
@@ -52,7 +55,7 @@ curl -s localhost:8000/api/v1/query/web-analytics \
        "order_by":[{"column":"sessions","direction":"desc"}],"limit":1000}'
 ```
 
-Run tests: `pytest` (106 tests; BigQuery is faked, DB is SQLite — production is
+Run tests: `pytest` (137 tests; BigQuery is faked, DB is SQLite — production is
 Postgres via the Cloud SQL Python Connector with IAM auth).
 
 ## Admin portal
@@ -100,6 +103,40 @@ fallback (a signed-in admin can also trigger either job by hand). Each sweep is
 defensive per endpoint — one unreachable source is collected as a failure and
 does not stop the rest.
 
+## User portal
+
+`/portal` is the consumer-facing half: sign in, see the endpoints your keys can
+reach, read the documentation, try a query, manage your own keys. Same shape as
+the admin portal — server-rendered HTML plus the identical contract as JSON at
+`/portal/api`.
+
+**Docs are generated from endpoint config, never written by hand**
+(`app/portal/docs.py`). The dimension/metric/filter tables, the allowed
+operators, the date rules, the limits and the worked example all come from the
+same `endpoint_columns` rows the query pipeline validates against, so an
+endpoint cannot drift from its documentation. Calculated metrics show their
+expression rather than an opaque name. A test asserts the generated example
+request is one the API actually accepts.
+
+Docs are rendered *for a specific grant*, so a reader sees the mandatory filters
+attached to their key (which is what explains narrower-than-expected results)
+and their own scan ceiling and row cap.
+
+**The try-it playground** (`/portal/try/{slug}`) calls the ordinary `run_query`
+pipeline with one of the caller's own keys — not a reimplementation. Grants,
+default and mandatory filters, quotas, the dry-run ceiling and the sandbox caps
+all apply; the call is logged and charged like any other. The key's secret is
+never involved: the portal already knows who is signed in, and the key row is
+what the pipeline needs. A sandbox key is preferred when the user has one, so
+exploring cannot burn a production key's daily quota.
+
+**Self-service keys**: a user can issue and revoke their own keys (up to 10
+active) and the plaintext is shown exactly once. Issuing a key cannot widen
+access — a new key carries no grants, and only an admin can add them. Every
+portal read is scoped by user id in the query itself, and an endpoint the caller
+has no grant on returns the same 404 as one that does not exist, so the portal
+never confirms what it will not show.
+
 ## Configuration
 
 Settings come from env vars with prefix `APP_` (see `app/config.py`). The
@@ -144,12 +181,14 @@ instance — keep `max_instances × 7` under Postgres `max_connections`.
 
 ## Open questions still pending (brief §11)
 
-1. **SSO** (Mediahuis IdP vs Google Identity Platform) — the admin portal ships
-   behind a provider interface so this is no longer blocking; answering it means
-   implementing `OidcProvider` (or standardising on IAP) and deleting `dev`.
-2. **Frontend framework** for the portals — the admin portal took the reversible
-   option (server-rendered, no build step) and put the full contract behind
-   `/admin/api`, so a React answer replaces `app/admin/views.py` and nothing else.
+1. **SSO** (Mediahuis IdP vs Google Identity Platform) — both portals ship behind
+   one provider interface (`app/webauth.py`) so this is no longer blocking;
+   answering it means implementing `OidcProvider` (or standardising on IAP) and
+   deleting `dev`.
+2. **Frontend framework** for the portals — both took the reversible option
+   (server-rendered, no build step) with the full contract behind `/admin/api`
+   and `/portal/api`, so a React answer replaces the two `views.py` modules and
+   their templates, and nothing else.
 3. **BigQuery dataset region** — set `APP_REGION` to match before deploying (default `europe-west4`).
 4. Expected call volume (Cloud Run max-instances / Cloud SQL sizing).
 5. Personal data masking requirements in source views.

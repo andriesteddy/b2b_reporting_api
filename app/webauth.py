@@ -1,4 +1,7 @@
-"""Operator authentication for the admin portal (brief Section 11.1 pending).
+"""Browser authentication for both portals (brief Section 11.1 pending).
+
+Shared by the admin portal (``/admin``, admins only) and the user portal
+(``/portal``, any active user).
 
 The SSO decision (Mediahuis IdP vs Google Identity Platform) is still open, so
 identity resolution sits behind ``IdentityProvider``. Everything downstream —
@@ -47,7 +50,7 @@ class AdminAuthError(Exception):
 
 
 class AdminForbidden(Exception):
-    """Authenticated, but not an admin."""
+    """Authenticated, but lacking the required role."""
 
 
 @dataclass(frozen=True)
@@ -196,10 +199,10 @@ def get_provider(settings: Settings | None = None) -> IdentityProvider:
     return _PROVIDERS[choice]()  # type: ignore[return-value]
 
 
-def resolve_principal(
+def resolve_user(
     request: Request, db: Session, settings: Settings | None = None
 ) -> AdminPrincipal:
-    """Resolve + authorise the operator. Raises AdminAuthError / AdminForbidden."""
+    """Resolve a signed-in, active user of either role. Raises AdminAuthError."""
     settings = settings or get_settings()
     email = get_provider(settings).email_for(request, settings)
     if not email:
@@ -207,12 +210,28 @@ def resolve_principal(
     user = db.scalar(select(User).where(User.email == email))
     if user is None or user.status != "active":
         raise AdminAuthError(f"No active portal user for {email}.")
-    principal = AdminPrincipal(user.id, user.email, user.name, user.role)
+    return AdminPrincipal(user.id, user.email, user.name, user.role)
+
+
+def resolve_principal(
+    request: Request, db: Session, settings: Settings | None = None
+) -> AdminPrincipal:
+    """Resolve + authorise an admin. Raises AdminAuthError / AdminForbidden.
+
+    The role is looked up per request rather than carried in the cookie, so a
+    downgrade takes effect on the operator's very next call.
+    """
+    principal = resolve_user(request, db, settings)
     if not principal.is_admin:
-        raise AdminForbidden(f"{email} is not an admin.")
+        raise AdminForbidden(f"{principal.email} is not an admin.")
     return principal
 
 
 def require_admin(request: Request, db: Session = Depends(get_db)) -> AdminPrincipal:
     """FastAPI dependency for admin routes."""
     return resolve_principal(request, db, get_settings())
+
+
+def require_user(request: Request, db: Session = Depends(get_db)) -> AdminPrincipal:
+    """FastAPI dependency for user-portal routes (admins included)."""
+    return resolve_user(request, db, get_settings())

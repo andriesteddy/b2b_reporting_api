@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block title %}Error reference{% endblock %}
+{% block body %}
+<h1>Error reference</h1>
+<p class="muted">Every failure returns the same envelope, and never leaks generated SQL or the
+underlying BigQuery error:</p>
+<div class="panel"><pre><code>{
+  "error": {
+    "code": "bytes_ceiling_exceeded",
+    "message": "This query would scan ~412.0 GB, above the allowed ceiling of 200.0 GB. Narrow the date range or filters.",
+    "details": { "bytes_estimated": 442381500416, "bytes_ceiling": 214748364800,
+                 "correlation_id": "0f1c9d2e-..." }
+  }
+}</code></pre></div>
+<div class="panel scroll">
+<table>
+  <tr><th>HTTP</th><th>Code</th><th>What it means</th></tr>
+  {% for e in errors %}
+  <tr><td>{{ e.status }}</td><td><code>{{ e.code }}</code></td><td>{{ e.meaning }}</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

@@ -16,13 +16,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.admin import queries
 from app.admin.api import endpoint_json
-from app.admin.auth import (
+from app.webauth import (
     SESSION_COOKIE,
     AdminAuthError,
     AdminForbidden,
@@ -48,35 +47,20 @@ from app.endpoints_admin import ConfigError, create_endpoint, set_endpoint_statu
 from app.models import User
 from app.query.executor import BigQueryExecutor
 from app.query.validation import VALID_OPERATORS
+from app.templating import (
+    Redirect,
+    back as _back,
+    build_templates,
+    bytes_human as _bytes_human,
+    check_csrf,
+    render as _render,
+)
 from app.source_checks import run_freshness_probe, run_pruning_check, run_schema_drift_check
 
 router = APIRouter(prefix="/admin", tags=["admin-ui"])
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
-templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
-
-
-def _bytes_human(value: int | None) -> str:
-    if not value:
-        return "0 B"
-    step = 1024.0
-    amount = float(value)
-    for unit in ("B", "KB", "MB", "GB", "TB", "PB"):
-        if amount < step or unit == "PB":
-            return f"{amount:,.1f} {unit}" if unit != "B" else f"{int(amount)} B"
-        amount /= step
-    return f"{amount:.1f} PB"
-
-
-templates.env.filters["bytes_human"] = _bytes_human
-templates.env.filters["pretty_json"] = lambda v: json.dumps(v, indent=2, default=str) if v else ""
-
-
-class Redirect(Exception):
-    """Raised to bounce an unauthenticated browser to the login screen."""
-
-    def __init__(self, location: str):
-        self.location = location
+templates = build_templates(TEMPLATES_DIR)
 
 
 def ui_admin(request: Request, db: Session = Depends(get_db)) -> AdminPrincipal:
@@ -90,35 +74,18 @@ def ui_admin(request: Request, db: Session = Depends(get_db)) -> AdminPrincipal:
 
 
 def render(
-    request: Request,
-    template: str,
-    principal: AdminPrincipal | None,
-    **context: Any,
+    request: Request, template: str, principal: AdminPrincipal | None, **context: Any
 ) -> HTMLResponse:
-    settings = get_settings()
-    base = {
-        "request": request,
-        "principal": principal,
-        "csrf": csrf_token(settings, principal.email) if principal else "",
-        "environment": settings.environment,
-        "flash": request.query_params.get("flash"),
-        "error": request.query_params.get("error"),
-    }
-    base.update(context)
-    return templates.TemplateResponse(request=request, name=template, context=base)
+    return _render(templates, request, template, principal, **context)
 
 
 def _check_csrf(settings: Settings, principal: AdminPrincipal, token: str | None) -> None:
-    if not verify_csrf(settings, principal.email, token):
-        raise ConfigError("CSRF token missing or invalid — reload the page and retry.")
+    """Surface a CSRF failure as the same ConfigError the form handlers catch."""
+    try:
+        check_csrf(principal, token)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
 
-
-def _back(path: str, flash: str = "", error: str = "") -> RedirectResponse:
-    from urllib.parse import urlencode
-
-    params = {k: v for k, v in (("flash", flash), ("error", error)) if v}
-    suffix = f"?{urlencode(params)}" if params else ""
-    return RedirectResponse(f"{path}{suffix}", status_code=303)
 
 
 # --------------------------------------------------------------------------

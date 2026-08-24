@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.admin import queries
-from app.admin.auth import AdminPrincipal, require_admin
+from app.webauth import AdminPrincipal, require_admin
 from app.admin.tasks import run_daily_checks, run_weekly_checks, verify_scheduler_token
 from app.auth.service import (
     create_api_key,
@@ -497,7 +497,7 @@ def _authorise_scheduler(request: Request, db: Session, settings: Settings) -> N
     presented = header[7:].strip() if header.lower().startswith("bearer ") else None
     if verify_scheduler_token(settings.scheduler_token, presented):
         return
-    from app.admin.auth import AdminAuthError, AdminForbidden, resolve_principal
+    from app.webauth import AdminAuthError, AdminForbidden, resolve_principal
 
     try:
         resolve_principal(request, db, settings)

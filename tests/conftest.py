@@ -148,6 +148,35 @@ def admin_client(client, admin_user):
 
 @pytest.fixture()
 def csrf(admin_client, settings, admin_user):
-    from app.admin.auth import csrf_token
+    from app.webauth import csrf_token
 
     return csrf_token(settings, admin_user.email)
+
+
+@pytest.fixture()
+def portal_client(client, db, granted_key):
+    """A TestClient signed in as consumer@mediahuis.be (a plain 'user')."""
+    response = client.post(
+        "/portal/login", data={"email": "consumer@mediahuis.be"}, follow_redirects=False
+    )
+    assert response.status_code == 303, response.text
+    return client
+
+
+@pytest.fixture()
+def portal_csrf(portal_client, settings):
+    from app.webauth import csrf_token
+
+    return csrf_token(settings, "consumer@mediahuis.be")
+
+
+@pytest.fixture()
+def other_user_key(db, settings, endpoint):
+    """A second consumer with their own key and grant, for scoping tests."""
+    from app.auth.service import create_api_key, create_user, grant_endpoint
+
+    create_user(db, "someone.else@mediahuis.be", "Other")
+    key, full_key = create_api_key(db, settings, "someone.else@mediahuis.be", label="theirs")
+    key.plaintext = full_key
+    grant_endpoint(db, key.key_id, endpoint.slug)
+    return key

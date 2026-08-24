@@ -30,7 +30,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["app", "app.admin", "app.auth", "app.query"]
+packages = ["app", "app.admin", "app.auth", "app.portal", "app.query"]
 
 [tool.setuptools.package-data]
 "app.admin" = ["templates/*.html"]
+"app.portal" = ["templates/*.html"]

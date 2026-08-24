@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}
+{% block body %}
+<h1>Developer portal</h1>
+{% if proxy_login %}
+<div class="panel">
+  <p>This deployment authenticates through the identity proxy
+  (<code>{{ provider }}</code>). No verified identity reached the application, which
+  means the request did not come through the proxy.</p>
+</div>
+{% else %}
+<div class="panel" style="max-width:420px">
+  <p class="muted">Development sign-in — the production single-sign-on provider is not
+  chosen yet (brief §11.1), so this form stands in for it.</p>
+  <form method="post" action="/portal/login">
+    <label for="email">Your email</label>
+    <input id="email" name="email" type="email" required autofocus>
+    <p><button class="primary" type="submit">Sign in</button></p>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.admin.auth import AdminAuthError, AdminForbidden
+from app.webauth import AdminAuthError, AdminForbidden
 from app.auth.keys import authenticate_key
 from app.config import get_settings
 from app.db import get_db
@@ -23,7 +23,10 @@ from app.models import ApiKey
 from app.query.executor import BigQueryExecutor
 from app.query.pipeline import run_query
 from app.admin.api import router as admin_api_router, tasks_router
-from app.admin.views import Redirect, router as admin_ui_router
+from app.admin.views import router as admin_ui_router
+from app.portal.api import router as portal_api_router
+from app.portal.views import router as portal_ui_router
+from app.templating import Redirect
 from app.query.schemas import QueryRequest, QueryResponse
 
 logger = logging.getLogger("analytics_api")
@@ -33,6 +36,8 @@ app = FastAPI(title="Analytics API Platform", version="0.1.0")
 app.include_router(admin_api_router)
 app.include_router(tasks_router)
 app.include_router(admin_ui_router)
+app.include_router(portal_api_router)
+app.include_router(portal_ui_router)
 
 _bearer = HTTPBearer(auto_error=False)
 

@@ -40,7 +40,7 @@ def test_role_downgrade_blocks_an_existing_session(admin_client, db, admin_user)
 
 
 def test_tampered_session_cookie_is_rejected(admin_client):
-    from app.admin.auth import SESSION_COOKIE
+    from app.webauth import SESSION_COOKIE
 
     cookie = admin_client.cookies[SESSION_COOKIE]
     payload, _signature = cookie.rsplit(".", 1)
@@ -49,7 +49,7 @@ def test_tampered_session_cookie_is_rejected(admin_client):
 
 
 def test_expired_session_is_rejected(admin_client, settings, monkeypatch):
-    import app.admin.auth as auth
+    import app.webauth as auth
 
     monkeypatch.setattr(settings, "admin_session_ttl_seconds", 0)
     monkeypatch.setattr(auth.time, "time", lambda: 10**10)
@@ -57,7 +57,7 @@ def test_expired_session_is_rejected(admin_client, settings, monkeypatch):
 
 
 def test_dev_provider_refused_outside_dev(settings, monkeypatch):
-    from app.admin.auth import get_provider
+    from app.webauth import get_provider
 
     monkeypatch.setattr(settings, "environment", "prod")
     with pytest.raises(RuntimeError, match="refused outside"):
@@ -82,7 +82,7 @@ def test_header_provider_reads_the_iap_header(db, settings, admin_user, monkeypa
 
 
 def test_session_secret_required_outside_dev(settings, monkeypatch):
-    from app.admin.auth import issue_session
+    from app.webauth import issue_session
 
     monkeypatch.setattr(settings, "environment", "prod")
     monkeypatch.setattr(settings, "admin_session_secret", "")
