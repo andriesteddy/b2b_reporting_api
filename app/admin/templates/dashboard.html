@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% block title %}Dashboard{% endblock %}
+{% block body %}
+<h1>Dashboard</h1>
+<div class="grid">
+  <div class="stat"><div class="k">Endpoints published</div><div class="n">{{ data.endpoints.published }}</div>
+    <div class="muted">{{ data.endpoints.draft }} draft · {{ data.endpoints.archived }} archived</div></div>
+  <div class="stat"><div class="k">Degraded</div><div class="n">{{ data.endpoints.degraded }}</div>
+    <div class="muted">{{ data.endpoints.pruning_warnings }} pruning warning(s)</div></div>
+  <div class="stat"><div class="k">Active keys</div><div class="n">{{ data.keys.active }}</div>
+    <div class="muted">of {{ data.keys.total }} · {{ data.users }} users</div></div>
+  <div class="stat"><div class="k">Calls ({{ data.usage.window_days }}d)</div><div class="n">{{ "{:,}".format(data.usage.calls) }}</div>
+    <div class="muted">{{ "%.1f"|format(data.usage.error_rate * 100) }}% errors</div></div>
+  <div class="stat"><div class="k">Bytes scanned ({{ data.usage.window_days }}d)</div><div class="n">{{ data.usage.bytes_scanned|bytes_human }}</div>
+    <div class="muted">avg {{ data.usage.avg_latency_ms or "–" }} ms</div></div>
+</div>
+
+{% if data.attention %}
+<h2>Needs attention</h2>
+<div class="panel scroll">
+  <table>
+    <tr><th>Endpoint</th><th>Status</th><th>Pruning</th><th>Data as of</th></tr>
+    {% for row in data.attention %}
+    <tr>
+      <td><a href="/admin/endpoints/{{ row.slug }}">{{ row.slug }}</a></td>
+      <td><span class="badge {{ row.status }}">{{ row.status }}</span></td>
+      <td>{% if row.pruning_warning %}<span class="badge bad">not pruning</span>{% else %}ok{% endif %}</td>
+      <td class="muted">{{ row.freshness_as_of or "unknown" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<h2>Busiest endpoints ({{ data.usage.window_days }} days)</h2>
+<div class="panel scroll">
+  <table>
+    <tr><th>Endpoint</th><th>Calls</th><th>Bytes scanned</th></tr>
+    {% for row in data.usage.by_endpoint %}
+    <tr><td><a href="/admin/endpoints/{{ row.slug }}">{{ row.slug }}</a></td>
+        <td>{{ "{:,}".format(row.calls) }}</td><td>{{ row.bytes_scanned|bytes_human }}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">No traffic recorded yet.</td></tr>{% endfor %}
+  </table>
+</div>
+
+{% if data.usage.by_error_code %}
+<h2>Errors by code</h2>
+<div class="panel scroll">
+  <table>
+    <tr><th>Code</th><th>Count</th></tr>
+    {% for row in data.usage.by_error_code %}<tr><td><code>{{ row.code }}</code></td><td>{{ row.count }}</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}

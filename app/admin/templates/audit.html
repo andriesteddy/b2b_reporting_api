@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}Audit log{% endblock %}
+{% block body %}
+<h1>Audit log</h1>
+<p class="muted">Every configuration change — endpoints, users, keys, grants, quotas, status —
+with a before/after diff and the operator who made it.</p>
+<div class="panel scroll">
+<table>
+  <tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Diff</th></tr>
+  {% for e in entries %}
+  <tr><td class="muted">{{ e.created_at }}</td><td>{{ e.actor }}</td><td><code>{{ e.action }}</code></td>
+      <td>{{ e.target_type }} #{{ e.target_id }}</td>
+      <td>{% if e.diff %}<details><summary class="muted">show</summary><pre>{{ e.diff|pretty_json }}</pre></details>{% else %}–{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>{% endfor %}
+</table>
+</div>
+<p>
+  {% if offset > 0 %}<a class="btn" href="/admin/audit?limit={{ limit }}&offset={{ [offset - limit, 0]|max }}">Newer</a>{% endif %}
+  {% if entries|length == limit %}<a class="btn" href="/admin/audit?limit={{ limit }}&offset={{ offset + limit }}">Older</a>{% endif %}
+</p>
+{% endblock %}

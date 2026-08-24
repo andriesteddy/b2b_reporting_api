@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Not permitted{% endblock %}
+{% block body %}
+<h1>Not permitted</h1>
+<div class="panel">
+  <p>You are signed in, but your account does not have the <code>admin</code> role.</p>
+  <p class="muted">An existing admin can change this from the Users screen.</p>
+  <form method="post" action="/admin/logout"><button>Sign out</button></form>
+</div>
+{% endblock %}

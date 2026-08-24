@@ -120,9 +120,34 @@ def granted_key(db, endpoint, api_key):
 def client(settings, db, fake_executor):
     from fastapi.testclient import TestClient
 
-    from app.main import app, get_executor
+    from app.deps import get_executor
+    from app.main import app
 
     app.dependency_overrides[get_executor] = lambda: fake_executor
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def admin_user(db):
+    from app.auth.service import create_user
+
+    return create_user(db, "admin@mediahuis.be", "Admin", role="admin")
+
+
+@pytest.fixture()
+def admin_client(client, admin_user):
+    """A TestClient signed in to the admin portal via the dev provider."""
+    response = client.post(
+        "/admin/login", data={"email": admin_user.email}, follow_redirects=False
+    )
+    assert response.status_code == 303, response.text
+    return client
+
+
+@pytest.fixture()
+def csrf(admin_client, settings, admin_user):
+    from app.admin.auth import csrf_token
+
+    return csrf_token(settings, admin_user.email)

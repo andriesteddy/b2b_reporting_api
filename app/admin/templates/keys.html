@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block title %}API keys{% endblock %}
+{% block body %}
+<h1>API keys</h1>
+<div class="panel">
+  <h2 style="margin-top:0">Issue a key</h2>
+  <form method="post" action="/admin/keys">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row">
+      <div><label>User</label><select name="user_email" required>
+        {% for u in users %}<option value="{{ u.email }}">{{ u.email }}</option>{% endfor %}</select></div>
+      <div><label>Label</label><input name="label" placeholder="e.g. newsroom dashboard"></div>
+      <div><label>Environment</label><select name="env"><option>live</option><option>test</option><option value="sbx">sbx</option></select></div>
+      <div><label>Expires in (days, optional)</label><input name="expires_days"></div>
+      <div><label>Sandbox key</label><select name="is_sandbox"><option value="">no</option><option value="yes">yes</option></select></div>
+    </div>
+    <button class="primary" type="submit">Create key</button>
+    <span class="muted">The full key is displayed once and only its SHA-256 hash is stored.</span>
+  </form>
+</div>
+<div class="panel scroll">
+<table>
+  <tr><th>Key id</th><th>User</th><th>Label</th><th>State</th><th>Calls today</th><th>Scanned today</th><th>Daily quota</th><th>Last used</th></tr>
+  {% for row in keys %}
+  <tr>
+    <td><a href="/admin/keys/{{ row.key.key_id }}"><code>{{ row.key.key_id }}</code></a></td>
+    <td>{{ row.key.user.email if row.key.user else "–" }}</td>
+    <td>{{ row.key.label or "–" }}{% if row.key.is_sandbox %} <span class="badge">sandbox</span>{% endif %}</td>
+    <td>{% if row.key.revoked_at %}<span class="badge bad">revoked</span>{% else %}<span class="badge published">active</span>{% endif %}</td>
+    <td>{{ row.today.calls if row.today else 0 }}</td>
+    <td>{{ (row.today.bytes_scanned if row.today else 0)|bytes_human }}</td>
+    <td class="muted">{{ "{:,}".format(row.quota.max_calls_per_day) if row.quota else "–" }} calls ·
+        {{ row.quota.max_bytes_scanned_per_day|bytes_human if row.quota else "–" }}</td>
+    <td class="muted">{{ row.key.last_used_at or "never" }}</td>
+  </tr>
+  {% else %}<tr><td colspan="8" class="muted">No keys issued yet.</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}

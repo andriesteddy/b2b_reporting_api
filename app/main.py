@@ -1,5 +1,6 @@
 """FastAPI application — one service, three route groups (Section 5):
-/api/v1 (faceless API, live), /admin and /portal (Phases 4-5, placeholders).
+/api/v1 (faceless API), /admin (admin portal, Phase 4) and /portal (user
+portal, Phase 5, not built yet).
 """
 from __future__ import annotations
 
@@ -8,22 +9,30 @@ import uuid
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.admin.auth import AdminAuthError, AdminForbidden
 from app.auth.keys import authenticate_key
 from app.config import get_settings
 from app.db import get_db
+from app.deps import get_executor
 from app.errors import ApiError, ErrorCode
 from app.models import ApiKey
 from app.query.executor import BigQueryExecutor
 from app.query.pipeline import run_query
+from app.admin.api import router as admin_api_router, tasks_router
+from app.admin.views import Redirect, router as admin_ui_router
 from app.query.schemas import QueryRequest, QueryResponse
 
 logger = logging.getLogger("analytics_api")
 
 app = FastAPI(title="Analytics API Platform", version="0.1.0")
+
+app.include_router(admin_api_router)
+app.include_router(tasks_router)
+app.include_router(admin_ui_router)
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -45,6 +54,24 @@ async def api_error_handler(request: Request, exc: ApiError):
     return JSONResponse(status_code=exc.status_code, content=envelope)
 
 
+@app.exception_handler(AdminAuthError)
+async def admin_auth_error_handler(request: Request, exc: AdminAuthError):
+    err = ApiError(ErrorCode.INVALID_KEY, str(exc) or "Admin sign-in required.")
+    return JSONResponse(status_code=err.status_code, content=err.envelope())
+
+
+@app.exception_handler(AdminForbidden)
+async def admin_forbidden_handler(request: Request, exc: AdminForbidden):
+    err = ApiError(ErrorCode.NOT_GRANTED, str(exc) or "Admin role required.")
+    return JSONResponse(status_code=err.status_code, content=err.envelope())
+
+
+@app.exception_handler(Redirect)
+async def admin_redirect_handler(request: Request, exc: Redirect):
+    """Browsers hitting an admin page while signed out get the login screen."""
+    return RedirectResponse(exc.location, status_code=303)
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
     err = ApiError(
@@ -64,20 +91,6 @@ async def unhandled_error_handler(request: Request, exc: Exception):
     err = ApiError(ErrorCode.INTERNAL_ERROR, "An internal error occurred.",
                    {"correlation_id": correlation_id})
     return JSONResponse(status_code=500, content=err.envelope())
-
-
-def get_executor() -> BigQueryExecutor:
-    """Overridden in tests via app.dependency_overrides."""
-    executor = getattr(app.state, "executor", None)
-    if executor is None:
-        from app.query.executor import GoogleBigQueryExecutor
-
-        settings = get_settings()
-        executor = GoogleBigQueryExecutor(
-            project=settings.gcp_project or None, location=settings.region
-        )
-        app.state.executor = executor
-    return executor
 
 
 def get_api_key(

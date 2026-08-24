@@ -1,0 +1,92 @@
+{% extends "base.html" %}{% block title %}{{ endpoint.slug }}{% endblock %}
+{% block body %}
+<h1>{{ endpoint.name }} <span class="badge {{ endpoint.status }}">{{ endpoint.status }}</span>
+  <a class="btn" href="/admin/endpoints/{{ endpoint.slug }}/edit" style="float:right">Edit config</a></h1>
+<p class="muted"><code>{{ endpoint.slug }}</code> → <code>{{ endpoint.source_ref }}</code> ({{ endpoint.source_type }}) · version {{ endpoint.version }}</p>
+{% if endpoint.description %}<p>{{ endpoint.description }}</p>{% endif %}
+
+<div class="panel">
+  <h2 style="margin-top:0">Lifecycle</h2>
+  <form method="post" action="/admin/endpoints/{{ endpoint.slug }}/status" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <select name="status" style="width:auto">
+      {% for s in ["draft","published","archived"] %}
+      <option value="{{ s }}" {% if endpoint.status == s %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+    <button class="primary" type="submit">Set status</button>
+    <span class="muted">Publishing re-runs the pruning check first.</span>
+  </form>
+  <p style="margin-bottom:0">
+  {% for check in ["pruning","freshness","drift"] %}
+    <form method="post" action="/admin/endpoints/{{ endpoint.slug }}/checks/{{ check }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Run {{ check }} check</button>
+    </form>
+  {% endfor %}
+  </p>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Source health</h2>
+  <table>
+    <tr><th>Pruning check</th><td>
+      {% if endpoint.pruning_check_at %}
+        {{ endpoint.pruning_check_bytes_filtered|bytes_human }} filtered vs
+        {{ endpoint.pruning_check_bytes_unfiltered|bytes_human }} unfiltered
+        ({{ endpoint.pruning_check_at }})
+        {% if endpoint.pruning_warning %}<br><span class="badge bad">warning</span>
+        The 7-day date filter barely reduced scanned bytes — the predicate is probably not
+        pushing through the view, so every query pays for a full scan.{% endif %}
+      {% else %}<span class="muted">Never run.</span>{% endif %}
+    </td></tr>
+    <tr><th>Freshness</th><td>{{ endpoint.freshness_as_of or "unknown" }}
+      {% if endpoint.freshness_base_table %}<span class="muted">(from <code>{{ endpoint.freshness_base_table }}</code>)</span>{% endif %}</td></tr>
+    <tr><th>Date config</th><td>
+      {% if endpoint.no_date_column %}no date column — stricter bytes ceiling applies
+      {% else %}<code>{{ endpoint.date_column }}</code> ({{ endpoint.date_column_type }}, {{ endpoint.timezone }}),
+      default lookback {{ endpoint.default_lookback_days }}d, max span {{ endpoint.max_date_span_days }}d{% endif %}</td></tr>
+    <tr><th>Limits</th><td>default {{ endpoint.default_limit }}, max {{ endpoint.max_limit }},
+      bytes ceiling override {{ endpoint.bytes_ceiling_override|bytes_human if endpoint.bytes_ceiling_override else "platform default" }}</td></tr>
+    {% if endpoint.default_filters %}<tr><th>Default filters</th><td><pre>{{ endpoint.default_filters|pretty_json }}</pre></td></tr>{% endif %}
+  </table>
+</div>
+
+<h2>Columns</h2>
+<div class="panel scroll">
+<table>
+  <tr><th>Column</th><th>Role</th><th>Type</th><th>Aggregation</th><th>Expression</th><th>Operators</th></tr>
+  {% for c in endpoint.columns|sort(attribute="column_name") %}
+  <tr><td><code>{{ c.column_name }}</code>{% if c.display_name %}<br><span class="muted">{{ c.display_name }}</span>{% endif %}</td>
+      <td>{{ c.role }}</td><td>{{ c.data_type or "–" }}</td>
+      <td>{{ c.aggregation or ("calculated" if c.is_calculated else "–") }}</td>
+      <td>{% if c.calculation_expression %}<code>{{ c.calculation_expression }}</code>{% else %}–{% endif %}</td>
+      <td class="muted">{{ (c.allowed_operators or [])|join(", ") or "–" }}</td></tr>
+  {% endfor %}
+</table>
+</div>
+
+<h2>Grants</h2>
+<div class="panel scroll">
+<table>
+  <tr><th>Key</th><th>User</th><th>Mandatory filters</th><th>Bytes ceiling</th></tr>
+  {% for grant, key, user in grants %}
+  <tr><td><a href="/admin/keys/{{ key.key_id }}"><code>{{ key.key_id }}</code></a></td><td>{{ user.email }}</td>
+      <td>{% if grant.mandatory_filters %}<pre>{{ grant.mandatory_filters|pretty_json }}</pre>{% else %}<span class="muted">none</span>{% endif %}</td>
+      <td>{{ grant.bytes_ceiling_override|bytes_human if grant.bytes_ceiling_override else "–" }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No key has been granted this endpoint.</td></tr>{% endfor %}
+</table>
+</div>
+
+<h2>Recent calls</h2>
+<div class="panel scroll">
+<table>
+  <tr><th>When</th><th>Key</th><th>Status</th><th>Latency</th><th>Scanned</th><th>Rows</th><th>Error</th></tr>
+  {% for u in usage %}
+  <tr><td class="muted">{{ u.requested_at }}</td><td><code>{{ u.key_id or "–" }}</code></td>
+      <td>{{ u.status_code }}</td><td>{{ u.latency_ms or "–" }} ms</td>
+      <td>{{ u.bytes_scanned|bytes_human }}</td><td>{{ u.row_count_returned if u.row_count_returned is not none else "–" }}</td>
+      <td>{% if u.error_code %}<code>{{ u.error_code }}</code>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No calls recorded.</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}

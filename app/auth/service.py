@@ -11,7 +11,7 @@ from app.audit import record_audit
 from app.auth.keys import generate_key
 from app.config import Settings
 from app.errors import ApiError, ErrorCode
-from app.models import ApiKey, Endpoint, EndpointGrant, User, utcnow
+from app.models import ApiKey, Endpoint, EndpointGrant, Quota, User, utcnow
 from app.query.schemas import FilterSpec
 from app.query.validation import validate_filter
 from app.quotas import get_or_create_quota
@@ -123,3 +123,59 @@ def grant_endpoint(
                   "bytes_ceiling_override": bytes_ceiling_override})
     db.commit()
     return grant
+
+
+def revoke_grant(
+    db: Session, key_id: str, endpoint_slug: str, actor_user_id: int | None = None
+) -> None:
+    key = db.scalar(select(ApiKey).where(ApiKey.key_id == key_id))
+    endpoint = db.scalar(select(Endpoint).where(Endpoint.slug == endpoint_slug))
+    if key is None or endpoint is None:
+        raise ValueError("Unknown key or endpoint.")
+    grant = db.scalar(
+        select(EndpointGrant).where(
+            EndpointGrant.api_key_id == key.id, EndpointGrant.endpoint_id == endpoint.id
+        )
+    )
+    if grant is None:
+        raise ValueError(f"Key {key_id!r} has no grant on {endpoint_slug!r}.")
+    grant_id = grant.id
+    db.delete(grant)
+    record_audit(db, actor_user_id, "grant.revoke", "endpoint_grant", grant_id,
+                 {"key_id": key_id, "endpoint": endpoint_slug})
+    db.commit()
+
+
+def set_quota(
+    db: Session,
+    settings: Settings,
+    key_id: str,
+    max_calls_per_day: int | None = None,
+    max_bytes_scanned_per_day: int | None = None,
+    actor_user_id: int | None = None,
+) -> Quota:
+    """Per-key quota override (Section 2.6). Unset fields keep their value."""
+    key = db.scalar(select(ApiKey).where(ApiKey.key_id == key_id))
+    if key is None:
+        raise ValueError(f"No key with id {key_id!r}.")
+    quota = get_or_create_quota(db, key.id, settings)
+    before = {
+        "max_calls_per_day": quota.max_calls_per_day,
+        "max_bytes_scanned_per_day": quota.max_bytes_scanned_per_day,
+    }
+    if max_calls_per_day is not None:
+        if max_calls_per_day < 1:
+            raise ValueError("max_calls_per_day must be a positive integer.")
+        quota.max_calls_per_day = max_calls_per_day
+    if max_bytes_scanned_per_day is not None:
+        if max_bytes_scanned_per_day < 1:
+            raise ValueError("max_bytes_scanned_per_day must be a positive integer.")
+        quota.max_bytes_scanned_per_day = max_bytes_scanned_per_day
+    after = {
+        "max_calls_per_day": quota.max_calls_per_day,
+        "max_bytes_scanned_per_day": quota.max_bytes_scanned_per_day,
+    }
+    record_audit(db, actor_user_id, "quota.update", "api_key", key.id,
+                 {"key_id": key_id, "before": before, "after": after})
+    db.commit()
+    return quota
